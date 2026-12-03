@@ -444,9 +444,9 @@ impl FastSafeCopyApp {
         let _ = fs::create_dir_all(&out_dir);
         let scheduler = TransferScheduler::default();
         let wifi_hub = Arc::new(WifiHubState {
-            pc_name: "Home-PC".to_string(),
-            session_token: "DEMO2026".to_string(),
-            active_dest_dir: std::sync::Mutex::new(PathBuf::from(r"D:\Media\Smartphone")),
+            pc_name: "PC".to_string(),
+            session_token: "••••••••".to_string(),
+            active_dest_dir: std::sync::Mutex::new(PathBuf::from(r"D:\Архив")),
             active_source_dir: std::sync::Mutex::new(PathBuf::from("/sdcard/DCIM/Camera")),
             active_profile: std::sync::Mutex::new(IntegrityProfile::StrictBlake3),
             active_auto_split: std::sync::Mutex::new(true),
@@ -454,9 +454,9 @@ impl FastSafeCopyApp {
             scheduler: scheduler.clone(),
         });
         wifi_hub.upsert_phone(
-            "demo-xiaomi".to_string(),
-            "Xiaomi 14".to_string(),
-            "192.168.137.42".to_string(),
+            "demo-phone".to_string(),
+            "Смартфон".to_string(),
+            "192.168.•••.•••".to_string(),
             8790,
         );
 
@@ -509,16 +509,16 @@ impl FastSafeCopyApp {
         ];
 
         let left_items = vec![
-            PaneItem { name: "Album_2026".into(), path_or_id: "/sdcard/DCIM/Camera/Album_2026".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
-            PaneItem { name: "IMG_20261203_141205.jpg".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_20261203_141205.jpg".into(), is_dir: false, size: 4_820_000, modified: "2026-12-03 14:12".into(), category: MediaCategory::Photo },
-            PaneItem { name: "IMG_20261203_141530.jpg".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_20261203_141530.jpg".into(), is_dir: false, size: 5_140_000, modified: "2026-12-03 14:15".into(), category: MediaCategory::Photo },
-            PaneItem { name: "IMG_20261203_150211.heic".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_20261203_150211.heic".into(), is_dir: false, size: 3_410_000, modified: "2026-12-03 15:02".into(), category: MediaCategory::Photo },
-            PaneItem { name: "PXL_20261203_151000.dng".into(), path_or_id: "/sdcard/DCIM/Camera/PXL_20261203_151000.dng".into(), is_dir: false, size: 18_500_000, modified: "2026-12-03 15:10".into(), category: MediaCategory::Photo },
-            PaneItem { name: "VID_20261203_152219.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/VID_20261203_152219.mp4".into(), is_dir: false, size: 245_000_000, modified: "2026-12-03 15:22".into(), category: MediaCategory::Video },
-            PaneItem { name: "VID_20261203_154002.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/VID_20261203_154002.mp4".into(), is_dir: false, size: 184_000_000, modified: "2026-12-03 15:40".into(), category: MediaCategory::Video },
-            PaneItem { name: "Screenshot_2026-12-03-16-05.png".into(), path_or_id: "/sdcard/DCIM/Camera/Screenshot_2026-12-03-16-05.png".into(), is_dir: false, size: 1_280_000, modified: "2026-12-03 16:05".into(), category: MediaCategory::Screenshot },
-            PaneItem { name: "Screenshot_2026-12-03-16-12.png".into(), path_or_id: "/sdcard/DCIM/Camera/Screenshot_2026-12-03-16-12.png".into(), is_dir: false, size: 1_450_000, modified: "2026-12-03 16:12".into(), category: MediaCategory::Screenshot },
-            PaneItem { name: "Screenrecorder-2026-12-03-17-40.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/Screenrecorder-2026-12-03-17-40.mp4".into(), is_dir: false, size: 92_300_000, modified: "2026-12-03 17:40".into(), category: MediaCategory::ScreenRecording },
+            PaneItem { name: "Album_01".into(), path_or_id: "/sdcard/DCIM/Camera/Album_01".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+            PaneItem { name: "IMG_0001.jpg".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_0001.jpg".into(), is_dir: false, size: 4_820_000, modified: "".into(), category: MediaCategory::Photo },
+            PaneItem { name: "IMG_0002.jpg".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_0002.jpg".into(), is_dir: false, size: 5_140_000, modified: "".into(), category: MediaCategory::Photo },
+            PaneItem { name: "IMG_0003.heic".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_0003.heic".into(), is_dir: false, size: 3_410_000, modified: "".into(), category: MediaCategory::Photo },
+            PaneItem { name: "IMG_0004.dng".into(), path_or_id: "/sdcard/DCIM/Camera/IMG_0004.dng".into(), is_dir: false, size: 18_500_000, modified: "".into(), category: MediaCategory::Photo },
+            PaneItem { name: "VID_0001.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/VID_0001.mp4".into(), is_dir: false, size: 245_000_000, modified: "".into(), category: MediaCategory::Video },
+            PaneItem { name: "VID_0002.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/VID_0002.mp4".into(), is_dir: false, size: 184_000_000, modified: "".into(), category: MediaCategory::Video },
+            PaneItem { name: "Screenshot_01.png".into(), path_or_id: "/sdcard/DCIM/Camera/Screenshot_01.png".into(), is_dir: false, size: 1_280_000, modified: "".into(), category: MediaCategory::Screenshot },
+            PaneItem { name: "Screenshot_02.png".into(), path_or_id: "/sdcard/DCIM/Camera/Screenshot_02.png".into(), is_dir: false, size: 1_450_000, modified: "".into(), category: MediaCategory::Screenshot },
+            PaneItem { name: "Screenrecorder_01.mp4".into(), path_or_id: "/sdcard/DCIM/Camera/Screenrecorder_01.mp4".into(), is_dir: false, size: 92_300_000, modified: "".into(), category: MediaCategory::ScreenRecording },
         ];
         let mut left_selected = HashSet::new();
         for it in left_items.iter().skip(1) {
@@ -526,10 +526,10 @@ impl FastSafeCopyApp {
         }
 
         let right_items = vec![
-            PaneItem { name: "Фото".into(), path_or_id: r"D:\Media\Smartphone\Фото".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
-            PaneItem { name: "Видео".into(), path_or_id: r"D:\Media\Smartphone\Видео".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
-            PaneItem { name: "Скриншоты".into(), path_or_id: r"D:\Media\Smartphone\Скриншоты".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
-            PaneItem { name: "Записи экрана".into(), path_or_id: r"D:\Media\Smartphone\Записи экрана".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+            PaneItem { name: "Фото".into(), path_or_id: r"D:\Архив\Фото".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+            PaneItem { name: "Видео".into(), path_or_id: r"D:\Архив\Видео".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+            PaneItem { name: "Скриншоты".into(), path_or_id: r"D:\Архив\Скриншоты".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+            PaneItem { name: "Записи экрана".into(), path_or_id: r"D:\Архив\Записи экрана".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
         ];
 
         let mut speed_history = VecDeque::with_capacity(90);
@@ -541,12 +541,12 @@ impl FastSafeCopyApp {
         let jobs = vec![
             JobSnapshot {
                 id: "demo_1".into(),
-                title: "Копирование -> Xiaomi 14 Wi-Fi + Авто-раскладка".into(),
+                title: "Копирование -> Смартфон Wi-Fi + Авто-раскладка".into(),
                 op: TransferOp::Copy,
                 profile: IntegrityProfile::StrictBlake3,
                 phase: JobPhase::Transferring,
                 wait_reason: None,
-                current_file: "Видео/VID_20261203_152219.mp4".into(),
+                current_file: "Видео/VID_0001.mp4".into(),
                 total_files: 326,
                 done_files: 241,
                 skipped_files: 0,
@@ -564,7 +564,7 @@ impl FastSafeCopyApp {
             },
             JobSnapshot {
                 id: "demo_2".into(),
-                title: "Перемещение -> Архив_2025 (D: -> F:)".into(),
+                title: "Перемещение -> Архив (D: -> F:)".into(),
                 op: TransferOp::Move,
                 profile: IntegrityProfile::ParanoidNoCache,
                 phase: JobPhase::QueuedWaiting,
@@ -593,9 +593,9 @@ impl FastSafeCopyApp {
             phones: Vec::new(),
             left_pane: FilePaneState {
                 location: PaneLocation::Wifi {
-                    device_id: "demo-xiaomi".into(),
-                    model: "Xiaomi 14".into(),
-                    ip: "192.168.137.42".into(),
+                    device_id: "demo-phone".into(),
+                    model: "Смартфон".into(),
+                    ip: "192.168.•••.•••".into(),
                     port: 8790,
                     dir: "/sdcard/DCIM/Camera".into(),
                 },
@@ -608,12 +608,12 @@ impl FastSafeCopyApp {
                 last_clicked_idx: None,
             },
             right_pane: FilePaneState {
-                location: PaneLocation::Local(PathBuf::from(r"D:\Media\Smartphone")),
+                location: PaneLocation::Local(PathBuf::from(r"D:\Архив")),
                 items: right_items,
                 selected: HashSet::new(),
                 filter: String::new(),
                 category_filter: CategoryFilter::All,
-                path_input: r"D:\Media\Smartphone".into(),
+                path_input: r"D:\Архив".into(),
                 last_error: None,
                 last_clicked_idx: None,
             },
@@ -636,12 +636,12 @@ impl FastSafeCopyApp {
             wifi_ips: vec![
                 NetworkInterfaceIp {
                     ip: std::net::Ipv4Addr::new(192, 168, 137, 1),
-                    label_ru: "🚀 192.168.137.1 — Прямой 5 ГГц Хотспот ПК (Макс. скорость)".into(),
+                    label_ru: "🚀 192.168.•••.••• — Прямой 5 ГГц Хотспот ПК (Макс. скорость)".into(),
                     is_hotspot: true,
                 },
                 NetworkInterfaceIp {
                     ip: std::net::Ipv4Addr::new(192, 168, 1, 24),
-                    label_ru: "🏠 192.168.1.24 — Домашний Wi-Fi / Локальная сеть".into(),
+                    label_ru: "🏠 192.168.•••.••• — Домашний Wi-Fi / Локальная сеть".into(),
                     is_hotspot: false,
                 },
             ],
@@ -1335,8 +1335,8 @@ impl eframe::App for FastSafeCopyApp {
                         first.done_bytes = 2_730_000;
                         first.speed_bps = 0.0;
                         first.eta_seconds = None;
-                        first.title = "Перемещение -> Скриншоты (Xiaomi 14)".into();
-                        first.current_file = "Скриншоты/Screenshot_2026-12-03-16-12.png".into();
+                        first.title = "Перемещение -> Скриншоты (Смартфон)".into();
+                        first.current_file = "Скриншоты/Screenshot_02.png".into();
                     }
                     demo.jobs.truncate(1);
                 } else {
@@ -1371,6 +1371,7 @@ fn save_color_image_ppm(path: &std::path::Path, img: &egui::ColorImage) {
 
 impl FastSafeCopyApp {
     fn render_pane(&mut self, ui: &mut egui::Ui, is_left: bool) {
+        let is_demo = self.demo_state.is_some();
         let drives = self.drives.clone();
         let phones = self.phones.clone();
         let wifi_phones = self.wifi_hub.online_phones();
@@ -1400,7 +1401,12 @@ impl FastSafeCopyApp {
                     );
                     if !is_left {
                         if let PaneLocation::Local(ref dir) = pane.location {
-                            if let Some(free) = get_free_space_for_path(dir) {
+                            let free_opt = if is_demo {
+                                Some(250_u64 * 1024 * 1024 * 1024)
+                            } else {
+                                get_free_space_for_path(dir)
+                            };
+                            if let Some(free) = free_opt {
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
@@ -2246,6 +2252,7 @@ impl FastSafeCopyApp {
     }
 
     fn render_wifi_modal(&mut self, ctx: &egui::Context) {
+        let is_demo = self.demo_state.is_some();
         let mut open = self.show_wifi_modal;
         let mut toast_to_set: Option<(String, bool)> = None;
 
@@ -2346,8 +2353,13 @@ impl FastSafeCopyApp {
                         ui.label("1. Наведите камеру телефона на QR-код: откроется веб-страница для мгновенной отправки файлов и скачивания FastSafeCopy.apk.");
                         ui.label("2. Либо откройте установленный FastSafeCopy на телефоне — ПК и смартфон найдут друг друга автоматически!");
                         ui.add_space(4.0);
+                        let display_qr_url = if is_demo {
+                            format!("http://192.168.•••.•••:{WEB_PORT}/?t=••••••••&fp={FSCT_PORT}")
+                        } else {
+                            qr_url.clone()
+                        };
                         ui.label(
-                            egui::RichText::new(format!("Адрес: {qr_url}"))
+                            egui::RichText::new(format!("Адрес: {display_qr_url}"))
                                 .monospace()
                                 .size(11.5)
                                 .color(egui::Color32::from_rgb(134, 239, 172)),
@@ -2418,12 +2430,20 @@ impl FastSafeCopyApp {
                     );
                 } else {
                     for wp in online {
-                        ui.label(
-                            egui::RichText::new(format!(
+                        let line = if is_demo {
+                            format!(
+                                "✅ Онлайн: {} (Wi-Fi) — доступен в панелях Источник/Приёмник",
+                                wp.model
+                            )
+                        } else {
+                            format!(
                                 "✅ Онлайн: {} ({}:{}) — доступен в панелях Источник/Приёмник",
                                 wp.model, wp.ip, wp.agent_port
-                            ))
-                            .color(egui::Color32::from_rgb(74, 222, 128)),
+                            )
+                        };
+                        ui.label(
+                            egui::RichText::new(line)
+                                .color(egui::Color32::from_rgb(74, 222, 128)),
                         );
                     }
                 }
