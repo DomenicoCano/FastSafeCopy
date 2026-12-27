@@ -552,6 +552,8 @@ impl FastSafeCopyApp {
                 skipped_files: 0,
                 failed_files: 0,
                 verified_files: 241,
+                salvaged_files: 0,
+                damaged_bytes: 0,
                 total_bytes: 4_800_000_000,
                 done_bytes: 3_552_000_000,
                 speed_bps: 124.6 * 1024.0 * 1024.0,
@@ -575,6 +577,8 @@ impl FastSafeCopyApp {
                 skipped_files: 0,
                 failed_files: 0,
                 verified_files: 0,
+                salvaged_files: 0,
+                damaged_bytes: 0,
                 total_bytes: 2_100_000_000,
                 done_bytes: 0,
                 speed_bps: 0.0,
@@ -864,10 +868,15 @@ impl FastSafeCopyApp {
         } else {
             ""
         };
+        let effective_op = if self.profile == IntegrityProfile::HddRescueToSsd {
+            TransferOp::Copy
+        } else {
+            self.op
+        };
         let req = JobRequest {
             id: format!("job_{now_ms}"),
-            title: format!("{} -> {count_label}{cat_suffix}{split_suffix}", self.op.label_ru()),
-            op: self.op,
+            title: format!("{} -> {count_label}{cat_suffix}{split_suffix}", effective_op.label_ru()),
+            op: effective_op,
             source,
             destination,
             profile: self.profile,
@@ -1009,15 +1018,28 @@ impl eframe::App for FastSafeCopyApp {
                         TransferOp::Copy,
                         egui::RichText::new("📋 Копирование").strong(),
                     );
-                    ui.selectable_value(
+                    let move_resp = ui.selectable_value(
                         &mut self.op,
                         TransferOp::Move,
                         egui::RichText::new("✂ Безопасное перемещение").strong(),
                     );
+                    if self.profile == IntegrityProfile::HddRescueToSsd && self.op == TransferOp::Move {
+                        self.op = TransferOp::Copy;
+                        self.set_toast(
+                            "В режиме спасения HDD перемещение отключено, чтобы не записывать удаления на старый диск",
+                            false,
+                        );
+                    }
+                    if self.profile == IntegrityProfile::HddRescueToSsd {
+                        move_resp.on_hover_text(
+                            "Отключено в режиме спасения HDD: старый диск работает строго только на чтение",
+                        );
+                    }
                     ui.separator();
 
                     // Integrity profile
                     ui.label("Защита:");
+                    let prev_profile = self.profile;
                     egui::ComboBox::from_id_salt("integrity_combo")
                         .selected_text(self.profile.label_ru())
                         .show_ui(ui, |ui| {
@@ -1036,7 +1058,25 @@ impl eframe::App for FastSafeCopyApp {
                                 IntegrityProfile::FastStream,
                                 IntegrityProfile::FastStream.label_ru(),
                             );
+                            ui.selectable_value(
+                                &mut self.profile,
+                                IntegrityProfile::HddRescueToSsd,
+                                IntegrityProfile::HddRescueToSsd.label_ru(),
+                            )
+                            .on_hover_text(
+                                "1 поток чтения по физическим секторам (LCN) без прыжков головок, спасение файлов с битыми 4 КБ секторами, строгий Read-Only для старого диска и отчёт _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
+                            );
                         });
+                    if self.profile == IntegrityProfile::HddRescueToSsd
+                        && prev_profile != IntegrityProfile::HddRescueToSsd
+                        && self.op == TransferOp::Move
+                    {
+                        self.op = TransferOp::Copy;
+                        self.set_toast(
+                            "🛟 Режим Старый HDD -> SSD: включено Копирование (старый диск работает только на чтение)",
+                            false,
+                        );
+                    }
 
                     egui::ComboBox::from_id_salt("conflict_combo")
                         .selected_text(self.conflict_policy.label_ru())
@@ -1171,6 +1211,64 @@ impl eframe::App for FastSafeCopyApp {
                                 if ui.button("✖ Убрать").clicked() {
                                     dismiss_journal_job(&app_data_root(), &first.job_id);
                                     self.resumable_jobs.remove(0);
+                                }
+                            });
+                        });
+                    ui.add_space(6.0);
+                }
+
+                // 1-click suggestion banner when migrating from HDD / external USB-HDD to NVMe / SATA SSD
+                let show_hdd_to_ssd_hint = if self.profile != IntegrityProfile::HddRescueToSsd {
+                    if let (PaneLocation::Local(src_p), PaneLocation::Local(dst_p)) =
+                        (&self.left_pane.location, &self.right_pane.location)
+                    {
+                        let src_s = src_p.to_string_lossy().to_uppercase();
+                        let dst_s = dst_p.to_string_lossy().to_uppercase();
+                        let src_drv = self.drives.iter().find(|d| src_s.starts_with(&format!("{}:", d.letter)));
+                        let dst_drv = self.drives.iter().find(|d| dst_s.starts_with(&format!("{}:", d.letter)));
+                        match (src_drv, dst_drv) {
+                            (Some(sd), Some(dd)) => {
+                                let src_is_hdd = matches!(sd.hardware.media_class, MediaClass::Hdd)
+                                    || (matches!(sd.hardware.media_class, MediaClass::UsbExternal)
+                                        && sd.hardware.incurs_seek_penalty != Some(false));
+                                let dst_is_ssd = matches!(
+                                    dd.hardware.media_class,
+                                    MediaClass::NvmeSsd | MediaClass::SataSsd
+                                );
+                                let diff_disk = match (sd.hardware.physical_disk_id, dd.hardware.physical_disk_id) {
+                                    (Some(a), Some(b)) => a != b,
+                                    _ => sd.letter != dd.letter,
+                                };
+                                src_is_hdd && dst_is_ssd && diff_disk
+                            }
+                            _ => false,
+                        }
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if show_hdd_to_ssd_hint {
+                    egui::Frame::none()
+                        .fill(egui::Color32::from_rgb(54, 43, 24))
+                        .rounding(6.0)
+                        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(245, 158, 11)))
+                        .inner_margin(8.0)
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    egui::RichText::new("🛟 Перенос с жёсткого диска на SSD:")
+                                        .strong()
+                                        .color(egui::Color32::from_rgb(253, 224, 71)),
+                                );
+                                if ui.button("Включить щадящий режим Старый HDD -> SSD").clicked() {
+                                    self.profile = IntegrityProfile::HddRescueToSsd;
+                                    self.op = TransferOp::Copy;
+                                    self.set_toast(
+                                        "🛟 Включён щадящий режим Старый HDD -> SSD (1 поток по LCN, Read-Only для HDD, спасение битых секторов)",
+                                        false,
+                                    );
                                 }
                             });
                         });
@@ -2082,6 +2180,17 @@ impl FastSafeCopyApp {
                             .color(egui::Color32::from_rgb(209, 213, 219)),
                         );
                     });
+                    if job.salvaged_files > 0 {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "🛟 Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
+                                job.salvaged_files,
+                                format_bytes(job.damaged_bytes)
+                            ))
+                            .size(12.0)
+                            .color(egui::Color32::from_rgb(250, 204, 21)),
+                        );
+                    }
                 } else {
                     ui.label(
                         egui::RichText::new("Нет активных задач — выберите файлы и нажмите «Скопировать» или «Переместить»")
@@ -2174,6 +2283,18 @@ impl FastSafeCopyApp {
                                             },
                                         );
                                     });
+
+                                    if job.salvaged_files > 0 {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "🛟 Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
+                                                job.salvaged_files,
+                                                format_bytes(job.damaged_bytes)
+                                            ))
+                                            .size(11.5)
+                                            .color(egui::Color32::from_rgb(250, 204, 21)),
+                                        );
+                                    }
 
                                     if !job.errors.is_empty() {
                                         ui.label(

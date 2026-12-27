@@ -6,7 +6,7 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Ioctl::{
     PropertyStandardQuery, StorageAdapterProperty, StorageDeviceSeekPenaltyProperty,
@@ -23,6 +23,24 @@ const DRIVE_RAMDISK: u32 = 6;
 const BUS_TYPE_USB: u32 = 7;
 const BUS_TYPE_SATA: u32 = 11;
 const BUS_TYPE_NVME: u32 = 17;
+
+const FSCTL_GET_RETRIEVAL_POINTERS: u32 = 0x0009_0073;
+const ERROR_MORE_DATA_WIN32: u32 = 234;
+
+#[repr(C)]
+struct StartingVcnInputBuffer {
+    starting_vcn: i64,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct RetrievalPointersBufferOne {
+    extent_count: u32,
+    _pad: u32,
+    starting_vcn: i64,
+    next_vcn: i64,
+    lcn: i64,
+}
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(Some(0)).collect()
@@ -299,6 +317,65 @@ pub fn get_free_space_for_path(path: &Path) -> Option<u64> {
     let ok = unsafe { GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), Some(&mut free_avail), None, None) };
     if ok.is_ok() {
         Some(free_avail)
+    } else {
+        None
+    }
+}
+
+/// Query the physical starting Logical Cluster Number (LCN) of a file on NTFS/FAT
+/// using `FSCTL_GET_RETRIEVAL_POINTERS`. Uses `FILE_READ_ATTRIBUTES` so it succeeds
+/// without Administrator privileges and never touches file data.
+/// Returns `None` for MFT-resident tiny files, sparse files, or unsupported filesystems.
+pub fn query_file_starting_lcn(path: &Path) -> Option<u64> {
+    let wide = to_wide_null(&path.to_string_lossy());
+    let handle: HANDLE = unsafe {
+        CreateFileW(
+            PCWSTR(wide.as_ptr()),
+            FILE_READ_ATTRIBUTES.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            Default::default(),
+            None,
+        )
+    }
+    .unwrap_or(INVALID_HANDLE_VALUE);
+
+    if handle == INVALID_HANDLE_VALUE || handle.is_invalid() {
+        return None;
+    }
+
+    struct HandleGuard(HANDLE);
+    impl Drop for HandleGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+    let _guard = HandleGuard(handle);
+
+    let input = StartingVcnInputBuffer { starting_vcn: 0 };
+    let mut out = RetrievalPointersBufferOne::default();
+    let mut bytes_returned = 0u32;
+
+    let res = unsafe {
+        DeviceIoControl(
+            handle,
+            FSCTL_GET_RETRIEVAL_POINTERS,
+            Some(&input as *const _ as *const _),
+            std::mem::size_of::<StartingVcnInputBuffer>() as u32,
+            Some(&mut out as *mut _ as *mut _),
+            std::mem::size_of::<RetrievalPointersBufferOne>() as u32,
+            Some(&mut bytes_returned),
+            None,
+        )
+    };
+
+    let more_data = windows::core::HRESULT::from_win32(ERROR_MORE_DATA_WIN32);
+    let ok = res.is_ok() || res.err().map(|e| e.code() == more_data).unwrap_or(false);
+    if ok && out.extent_count >= 1 && out.lcn >= 0 {
+        Some(out.lcn as u64)
     } else {
         None
     }

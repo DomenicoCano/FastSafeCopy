@@ -212,6 +212,7 @@ impl TransferScheduler {
                 }
             }),
             fault_hook: None,
+            read_fault_hook: None,
             journal_base_dir,
         };
 
@@ -547,6 +548,8 @@ impl TransferScheduler {
                     skipped_files: g.counters.skipped_files.load(Ordering::Relaxed),
                     failed_files: g.counters.failed_files.load(Ordering::Relaxed),
                     verified_files: g.counters.verified_files.load(Ordering::Relaxed),
+                    salvaged_files: g.counters.salvaged_files.load(Ordering::Relaxed),
+                    damaged_bytes: g.counters.damaged_bytes.load(Ordering::Relaxed),
                     total_bytes,
                     done_bytes,
                     speed_bps: g.speed_bps,

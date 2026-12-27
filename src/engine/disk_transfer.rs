@@ -1,4 +1,5 @@
 use crate::engine::classifier::{classify_path, resolve_split_rel_path, CategoryFilter};
+use crate::engine::hdd_rescue::{self, open_sequential_read, ReadFaultHook};
 use crate::engine::integrity::{
     compute_file_blake3_with_cancel, create_preallocated_part, flush_and_close, part_path_for,
     verify_and_commit_part, FaultHook,
@@ -13,7 +14,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use crossbeam_channel::bounded;
 use rayon::prelude::*;
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -38,6 +39,7 @@ pub struct TransferRuntimeHooks {
     pub on_current_file: Box<dyn Fn(&str) + Send + Sync>,
     pub on_error: Box<dyn Fn(&str) + Send + Sync>,
     pub fault_hook: Option<Arc<FaultHook>>,
+    pub read_fault_hook: Option<Arc<ReadFaultHook>>,
     pub journal_base_dir: PathBuf,
 }
 
@@ -48,6 +50,7 @@ impl Default for TransferRuntimeHooks {
             on_current_file: Box::new(|_| {}),
             on_error: Box::new(|_| {}),
             fault_hook: None,
+            read_fault_hook: None,
             journal_base_dir: app_data_root(),
         }
     }
@@ -60,7 +63,7 @@ pub fn now_unix_ms() -> u64 {
         .unwrap_or(0)
 }
 
-fn auto_rename_path(path: &Path) -> PathBuf {
+pub(crate) fn auto_rename_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
     }
@@ -97,17 +100,37 @@ pub fn plan_disk_transfer_filtered(
     category_filter: CategoryFilter,
     auto_split_categories: bool,
 ) -> Result<(Vec<PlannedFile>, Vec<PathBuf>, Vec<PathBuf>)> {
+    let (files, dirs, cleanup, _) =
+        plan_disk_transfer_resilient(sources, dest_dir, category_filter, auto_split_categories, false)?;
+    Ok((files, dirs, cleanup))
+}
+
+pub fn plan_disk_transfer_resilient(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    category_filter: CategoryFilter,
+    auto_split_categories: bool,
+    tolerate_entry_errors: bool,
+) -> Result<(Vec<PlannedFile>, Vec<PathBuf>, Vec<PathBuf>, Vec<String>)> {
     let mut files = Vec::new();
     let mut dirs_to_create = HashSet::new();
     let mut source_dirs_for_cleanup = Vec::new();
     let mut claimed_split = HashSet::new();
+    let mut scan_errors = Vec::new();
 
     for src_root in sources {
         if !src_root.exists() {
             bail!("Источник не найден: {}", src_root.display());
         }
         if src_root.is_file() {
-            let meta = fs::metadata(src_root)?;
+            let meta = match fs::metadata(src_root) {
+                Ok(m) => m,
+                Err(e) if tolerate_entry_errors => {
+                    scan_errors.push(format!("{}: {e}", src_root.display()));
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
             let name = src_root
                 .file_name()
                 .ok_or_else(|| anyhow!("Некорректное имя файла: {}", src_root.display()))?;
@@ -144,15 +167,40 @@ pub fn plan_disk_transfer_filtered(
             }
             source_dirs_for_cleanup.push(src_root.clone());
 
-            for entry in WalkDir::new(src_root).follow_links(false) {
-                let entry = entry?;
-                let rel = entry.path().strip_prefix(src_root)?;
+            for entry_res in WalkDir::new(src_root).follow_links(false) {
+                let entry = match entry_res {
+                    Ok(e) => e,
+                    Err(e) if tolerate_entry_errors => {
+                        let where_str = e
+                            .path()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|| src_root.display().to_string());
+                        scan_errors.push(format!("Ошибка чтения каталога {where_str}: {e}"));
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
+                let rel = match entry.path().strip_prefix(src_root) {
+                    Ok(r) => r,
+                    Err(e) if tolerate_entry_errors => {
+                        scan_errors.push(format!("{}: {e}", entry.path().display()));
+                        continue;
+                    }
+                    Err(e) => return Err(e.into()),
+                };
                 if entry.file_type().is_dir() {
                     if !auto_split_categories && matches!(category_filter, CategoryFilter::All) {
                         dirs_to_create.insert(target_base.join(rel));
                     }
                 } else if entry.file_type().is_file() {
-                    let meta = entry.metadata()?;
+                    let meta = match entry.metadata() {
+                        Ok(m) => m,
+                        Err(e) if tolerate_entry_errors => {
+                            scan_errors.push(format!("Ошибка метаданных {}: {e}", entry.path().display()));
+                            continue;
+                        }
+                        Err(e) => return Err(e.into()),
+                    };
                     let file_name = entry.file_name().to_string_lossy().to_string();
                     let cat = classify_path(&entry.path().to_string_lossy(), &file_name);
                     if !category_filter.matches(cat) {
@@ -190,7 +238,7 @@ pub fn plan_disk_transfer_filtered(
 
     let mut sorted_dirs: Vec<PathBuf> = dirs_to_create.into_iter().collect();
     sorted_dirs.sort_by_key(|p| p.components().count());
-    Ok((files, sorted_dirs, source_dirs_for_cleanup))
+    Ok((files, sorted_dirs, source_dirs_for_cleanup, scan_errors))
 }
 
 fn same_volume(a: &Path, b: &Path) -> bool {
@@ -245,6 +293,12 @@ pub fn execute_disk_job_filtered(
     hooks: &TransferRuntimeHooks,
 ) -> Result<()> {
     (hooks.on_phase)(JobPhase::Preparing);
+    // In HDD Rescue mode, the aging source disk is strictly Read-Only.
+    let effective_op = if profile == IntegrityProfile::HddRescueToSsd {
+        TransferOp::Copy
+    } else {
+        op
+    };
     if !dest_dir.exists() {
         fs::create_dir_all(dest_dir)
             .with_context(|| format!("Не удалось создать папку назначения {}", dest_dir.display()))?;
@@ -253,7 +307,7 @@ pub fn execute_disk_job_filtered(
     let manifest = JournalManifest {
         job_id: job_id.to_string(),
         title: title.to_string(),
-        op,
+        op: effective_op,
         sources: sources.to_vec(),
         dest_dir: dest_dir.to_path_buf(),
         profile,
@@ -270,8 +324,22 @@ pub fn execute_disk_job_filtered(
         HashSet::new()
     };
 
-    let (planned_files, dirs_to_create, source_dirs_for_cleanup) =
-        plan_disk_transfer_filtered(sources, dest_dir, category_filter, auto_split_categories)?;
+    let (planned_files, dirs_to_create, source_dirs_for_cleanup, scan_errors) =
+        plan_disk_transfer_resilient(
+            sources,
+            dest_dir,
+            category_filter,
+            auto_split_categories,
+            true,
+        )?;
+    if !scan_errors.is_empty() {
+        for err in &scan_errors {
+            (hooks.on_error)(err);
+        }
+        counters
+            .failed_files
+            .fetch_add(scan_errors.len() as u64, Ordering::Relaxed);
+    }
 
     let total_files = planned_files.len() as u64;
     let total_bytes: u64 = planned_files.iter().map(|f| f.size).sum();
@@ -296,7 +364,7 @@ pub fn execute_disk_job_filtered(
                     counters.skipped_files.fetch_add(1, Ordering::Relaxed);
                     counters.verified_files.fetch_add(1, Ordering::Relaxed);
                     counters.done_bytes.fetch_add(item.size, Ordering::Relaxed);
-                    if op == TransferOp::Move && item.src.exists() {
+                    if effective_op == TransferOp::Move && item.src.exists() {
                         let _ = fs::remove_file(&item.src);
                     }
                     continue;
@@ -308,7 +376,7 @@ pub fn execute_disk_job_filtered(
         if stale_part.exists() {
             let _ = fs::remove_file(&stale_part);
         }
-        if !(op == TransferOp::Move && same_volume(&item.src, dest_dir)) {
+        if !(effective_op == TransferOp::Move && same_volume(&item.src, dest_dir)) {
             needed_bytes = needed_bytes.saturating_add(item.size);
         }
         remaining_files.push(item);
@@ -325,6 +393,29 @@ pub fn execute_disk_job_filtered(
             let _ = journal.set_status(JournalJobStatus::CompletedWithErrors);
             bail!(msg);
         }
+    }
+
+    if profile == IntegrityProfile::HddRescueToSsd {
+        hdd_rescue::execute_hdd_rescue_lane(
+            dest_dir,
+            remaining_files,
+            conflict_policy,
+            &scan_errors,
+            counters,
+            &journal,
+            hooks,
+        )?;
+        if counters.cancelled.load(Ordering::Relaxed) {
+            let _ = journal.set_status(JournalJobStatus::Cancelled);
+            (hooks.on_phase)(JobPhase::Cancelled);
+        } else if counters.failed_files.load(Ordering::Relaxed) > 0 {
+            let _ = journal.set_status(JournalJobStatus::CompletedWithErrors);
+            (hooks.on_phase)(JobPhase::CompletedWithErrors);
+        } else {
+            let _ = journal.set_status(JournalJobStatus::Completed);
+            (hooks.on_phase)(JobPhase::Completed);
+        }
+        return Ok(());
     }
 
     let src_hw = sources
@@ -420,8 +511,8 @@ pub fn execute_disk_job_filtered(
         return Ok(());
     }
 
-    let any_errors = *had_errors.lock().unwrap();
-    if op == TransferOp::Move && !any_errors {
+    let any_errors = *had_errors.lock().unwrap() || !scan_errors.is_empty();
+    if effective_op == TransferOp::Move && !any_errors {
         for dir in source_dirs_for_cleanup {
             remove_empty_dirs_bottom_up(&dir);
         }
@@ -583,7 +674,7 @@ fn try_copy_small_once(
     counters: &SharedCounters,
     fault_hook: Option<&crate::engine::integrity::FaultHook>,
 ) -> Result<String> {
-    let mut src_file = File::open(&item.src)?;
+    let mut src_file = open_sequential_read(&item.src)?;
     let mut dst_file = create_preallocated_part(part_path, item.size)?;
     let mut hasher = blake3::Hasher::new();
     let mut buf = vec![0u8; SMALL_BUF_SIZE];
@@ -685,7 +776,7 @@ fn transfer_single_large_file(
 
     let (tx, rx) = bounded::<Vec<u8>>(3);
     let reader_handle = std::thread::spawn(move || -> Result<(Option<blake3::Hash>, u64)> {
-        let mut src_file = File::open(&src_path)?;
+        let mut src_file = open_sequential_read(&src_path)?;
         let mut hasher = blake3::Hasher::new();
         let mut total_read = 0u64;
         loop {

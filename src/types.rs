@@ -27,6 +27,8 @@ pub enum IntegrityProfile {
     ParanoidNoCache,
     /// .fscpart -> FlushFileBuffers -> exact byte-size verification.
     FastStream,
+    /// Single-threaded physical-LCN sequential read from aging HDD + 4 KB bad-sector salvage + SSD BLAKE3 verify + report.
+    HddRescueToSsd,
 }
 
 impl Default for IntegrityProfile {
@@ -41,6 +43,7 @@ impl IntegrityProfile {
             IntegrityProfile::StrictBlake3 => "🛡 Строгий (BLAKE3 + Сброс кэша)",
             IntegrityProfile::ParanoidNoCache => "🔬 Параноидальный (Мимо кэша RAM)",
             IntegrityProfile::FastStream => "⚡ Быстрый (Размер + Сброс кэша)",
+            IntegrityProfile::HddRescueToSsd => "🛟 Старый HDD -> SSD (Щадящее спасение)",
         }
     }
 }
@@ -104,10 +107,10 @@ impl DriveHardware {
             MediaClass::NvmeSsd => 8,
             MediaClass::SataSsd => 4,
             MediaClass::UsbExternal => {
-                if self.incurs_seek_penalty == Some(true) {
-                    1
-                } else {
+                if self.incurs_seek_penalty == Some(false) {
                     2
+                } else {
+                    1
                 }
             }
             MediaClass::Hdd => 1,
@@ -246,6 +249,8 @@ pub struct JobLiveCounters {
     pub skipped_files: AtomicU64,
     pub failed_files: AtomicU64,
     pub verified_files: AtomicU64,
+    pub salvaged_files: AtomicU64,
+    pub damaged_bytes: AtomicU64,
     pub total_bytes: AtomicU64,
     pub done_bytes: AtomicU64,
     pub paused: AtomicBool,
@@ -261,6 +266,8 @@ impl Default for JobLiveCounters {
             skipped_files: AtomicU64::new(0),
             failed_files: AtomicU64::new(0),
             verified_files: AtomicU64::new(0),
+            salvaged_files: AtomicU64::new(0),
+            damaged_bytes: AtomicU64::new(0),
             total_bytes: AtomicU64::new(0),
             done_bytes: AtomicU64::new(0),
             paused: AtomicBool::new(false),
@@ -284,6 +291,8 @@ pub struct JobSnapshot {
     pub skipped_files: u64,
     pub failed_files: u64,
     pub verified_files: u64,
+    pub salvaged_files: u64,
+    pub damaged_bytes: u64,
     pub total_bytes: u64,
     pub done_bytes: u64,
     pub speed_bps: f64,

@@ -338,7 +338,7 @@ pub fn verify_written_file(
         IntegrityProfile::FastStream => {
             Ok(expected_blake3.unwrap_or_else(|| blake3::Hasher::new().finalize()))
         }
-        IntegrityProfile::StrictBlake3 => {
+        IntegrityProfile::StrictBlake3 | IntegrityProfile::HddRescueToSsd => {
             let (actual_hash, read_len) = compute_file_blake3_with_cancel(part_path, cancel)?;
             if read_len != expected_size {
                 bail!("Несовпадение прочитанного размера при проверке BLAKE3: {read_len} != {expected_size}");
