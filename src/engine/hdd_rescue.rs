@@ -539,7 +539,7 @@ fn transfer_single_file_hdd_rescue(
         let note = format!("salvaged:{}:bad={}", verified_hash.to_hex(), outcome.damaged_bytes);
         journal.record_committed(&item.rel_key, written_total, &note)?;
         (hooks.on_error)(&format!(
-            "🛟 Спасён с заменой битых секторов ({} Б): {}",
+            "♻ Спасён с заменой битых секторов ({} Б): {}",
             outcome.damaged_bytes, item.rel_key
         ));
         Ok(Some(SalvagedFileRecord {

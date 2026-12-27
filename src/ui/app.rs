@@ -492,6 +492,21 @@ impl FastSafeCopyApp {
                 },
             },
             DriveInfo {
+                letter: 'E',
+                root_path: PathBuf::from("E:\\"),
+                label: "OldHDD".to_string(),
+                fs_name: "NTFS".to_string(),
+                total_bytes: 1_000 * 1024 * 1024 * 1024,
+                free_bytes: 280 * 1024 * 1024 * 1024,
+                hardware: DriveHardware {
+                    volume_root: "E:\\".to_string(),
+                    physical_disk_id: Some(3),
+                    media_class: MediaClass::Hdd,
+                    bus_type: 11,
+                    incurs_seek_penalty: Some(true),
+                },
+            },
+            DriveInfo {
                 letter: 'F',
                 root_path: PathBuf::from("F:\\"),
                 label: "BackupUSB".to_string(),
@@ -1073,7 +1088,7 @@ impl eframe::App for FastSafeCopyApp {
                     {
                         self.op = TransferOp::Copy;
                         self.set_toast(
-                            "🛟 Режим Старый HDD -> SSD: включено Копирование (старый диск работает только на чтение)",
+                            "💾 Режим Старый HDD -> SSD: включено Копирование (старый диск работает только на чтение)",
                             false,
                         );
                     }
@@ -1258,7 +1273,7 @@ impl eframe::App for FastSafeCopyApp {
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(
-                                    egui::RichText::new("🛟 Перенос с жёсткого диска на SSD:")
+                                    egui::RichText::new("💾 Перенос с жёсткого диска на SSD:")
                                         .strong()
                                         .color(egui::Color32::from_rgb(253, 224, 71)),
                                 );
@@ -1266,7 +1281,7 @@ impl eframe::App for FastSafeCopyApp {
                                     self.profile = IntegrityProfile::HddRescueToSsd;
                                     self.op = TransferOp::Copy;
                                     self.set_toast(
-                                        "🛟 Включён щадящий режим Старый HDD -> SSD (1 поток по LCN, Read-Only для HDD, спасение битых секторов)",
+                                        "💾 Включён щадящий режим Старый HDD -> SSD (1 поток по LCN, Read-Only для HDD, спасение битых секторов)",
                                         false,
                                     );
                                 }
@@ -1312,7 +1327,7 @@ impl eframe::App for FastSafeCopyApp {
                             let split_active = self.auto_split_categories;
                             ui.checkbox(
                                 &mut self.auto_split_categories,
-                                egui::RichText::new("🗂 Авто-раскладка (Фото / Видео / Скриншоты / Записи экрана)")
+                                egui::RichText::new("📂 Авто-раскладка (Фото / Видео / Скриншоты / Записи экрана)")
                                     .strong()
                                     .color(if split_active {
                                         egui::Color32::from_rgb(74, 222, 128)
@@ -1409,7 +1424,8 @@ impl eframe::App for FastSafeCopyApp {
                 let fname = match demo.step {
                     0 => "raw-main.ppm",
                     1 => "raw-wifi.ppm",
-                    _ => "raw-split.ppm",
+                    2 => "raw-split.ppm",
+                    _ => "raw-hdd.ppm",
                 };
                 save_color_image_ppm(&demo.out_dir.join(fname), &img);
                 demo.step += 1;
@@ -1435,6 +1451,52 @@ impl eframe::App for FastSafeCopyApp {
                         first.eta_seconds = None;
                         first.title = "Перемещение -> Скриншоты (Смартфон)".into();
                         first.current_file = "Скриншоты/Screenshot_02.png".into();
+                    }
+                    demo.jobs.truncate(1);
+                } else if demo.step == 3 {
+                    self.show_wifi_modal = false;
+                    self.op = TransferOp::Copy;
+                    self.profile = IntegrityProfile::HddRescueToSsd;
+                    self.auto_split_categories = false;
+                    let left_hdd_items = vec![
+                        PaneItem { name: "Docs".into(), path_or_id: r"E:\Старый_Диск\Docs".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+                        PaneItem { name: "Family_Archive.zip".into(), path_or_id: r"E:\Старый_Диск\Family_Archive.zip".into(), is_dir: false, size: 1_420_000_000, modified: "".into(), category: MediaCategory::Other },
+                        PaneItem { name: "Home_Video_01.mp4".into(), path_or_id: r"E:\Старый_Диск\Home_Video_01.mp4".into(), is_dir: false, size: 2_150_000_000, modified: "".into(), category: MediaCategory::Video },
+                        PaneItem { name: "Photos_Backup.tar".into(), path_or_id: r"E:\Старый_Диск\Photos_Backup.tar".into(), is_dir: false, size: 860_000_000, modified: "".into(), category: MediaCategory::Other },
+                    ];
+                    let left_hdd_selected: HashSet<String> = left_hdd_items.iter().map(|i| i.path_or_id.clone()).collect();
+                    self.left_pane = FilePaneState {
+                        location: PaneLocation::Local(PathBuf::from(r"E:\Старый_Диск")),
+                        items: left_hdd_items,
+                        selected: left_hdd_selected,
+                        filter: String::new(),
+                        category_filter: CategoryFilter::All,
+                        path_input: r"E:\Старый_Диск".into(),
+                        last_error: None,
+                        last_clicked_idx: None,
+                    };
+                    self.right_pane.items = vec![
+                        PaneItem { name: "Docs".into(), path_or_id: r"D:\Архив\Docs".into(), is_dir: true, size: 0, modified: "".into(), category: MediaCategory::Other },
+                        PaneItem { name: "Family_Archive.zip".into(), path_or_id: r"D:\Архив\Family_Archive.zip".into(), is_dir: false, size: 1_420_000_000, modified: "".into(), category: MediaCategory::Other },
+                        PaneItem { name: "Home_Video_01.mp4".into(), path_or_id: r"D:\Архив\Home_Video_01.mp4".into(), is_dir: false, size: 2_150_000_000, modified: "".into(), category: MediaCategory::Video },
+                        PaneItem { name: "Photos_Backup.tar".into(), path_or_id: r"D:\Архив\Photos_Backup.tar".into(), is_dir: false, size: 860_000_000, modified: "".into(), category: MediaCategory::Other },
+                        PaneItem { name: "_ОТЧЁТ_МИГРАЦИИ_HDD.txt".into(), path_or_id: r"D:\Архив\_ОТЧЁТ_МИГРАЦИИ_HDD.txt".into(), is_dir: false, size: 2_480, modified: "".into(), category: MediaCategory::Other },
+                    ];
+                    if let Some(first) = demo.jobs.first_mut() {
+                        first.title = "Копирование -> Старый_Диск (E: [HDD] -> D: [SSD])".into();
+                        first.op = TransferOp::Copy;
+                        first.profile = IntegrityProfile::HddRescueToSsd;
+                        first.phase = JobPhase::Completed;
+                        first.total_files = 842;
+                        first.done_files = 842;
+                        first.verified_files = 842;
+                        first.salvaged_files = 1;
+                        first.damaged_bytes = 4096;
+                        first.total_bytes = 4_430_000_000;
+                        first.done_bytes = 4_430_000_000;
+                        first.speed_bps = 0.0;
+                        first.eta_seconds = None;
+                        first.current_file = "Home_Video_01.mp4".into();
                     }
                     demo.jobs.truncate(1);
                 } else {
@@ -2183,7 +2245,7 @@ impl FastSafeCopyApp {
                     if job.salvaged_files > 0 {
                         ui.label(
                             egui::RichText::new(format!(
-                                "🛟 Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
+                                "♻ Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
                                 job.salvaged_files,
                                 format_bytes(job.damaged_bytes)
                             ))
@@ -2287,7 +2349,7 @@ impl FastSafeCopyApp {
                                     if job.salvaged_files > 0 {
                                         ui.label(
                                             egui::RichText::new(format!(
-                                                "🛟 Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
+                                                "♻ Частично спасено (обход битых секторов): {} файл. ({}) — см. _ОТЧЁТ_МИГРАЦИИ_HDD.txt",
                                                 job.salvaged_files,
                                                 format_bytes(job.damaged_bytes)
                                             ))

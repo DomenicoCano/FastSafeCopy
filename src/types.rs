@@ -43,7 +43,7 @@ impl IntegrityProfile {
             IntegrityProfile::StrictBlake3 => "🛡 Строгий (BLAKE3 + Сброс кэша)",
             IntegrityProfile::ParanoidNoCache => "🔬 Параноидальный (Мимо кэша RAM)",
             IntegrityProfile::FastStream => "⚡ Быстрый (Размер + Сброс кэша)",
-            IntegrityProfile::HddRescueToSsd => "🛟 Старый HDD -> SSD (Щадящее спасение)",
+            IntegrityProfile::HddRescueToSsd => "💾 Старый HDD -> SSD (Щадящее спасение)",
         }
     }
 }
